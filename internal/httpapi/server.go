@@ -165,7 +165,14 @@ func (s *Server) openapi(w http.ResponseWriter, _ *http.Request) {
 }
 
 func queryPath(summary string) map[string]any {
-	return map[string]any{"get": map[string]any{"summary": summary, "parameters": []any{map[string]any{"name": "ip", "in": "query", "required": true, "schema": map[string]any{"type": "string", "example": "8.8.8.8"}}, map[string]any{"name": "lang", "in": "query", "required": false, "description": "Display language. Uses Accept-Language when omitted, then defaults to en.", "schema": map[string]any{"type": "string", "example": "zh-CN"}}}, "responses": map[string]any{"200": response("Lookup result"), "400": response("Invalid IP parameter"), "404": response("Database is not configured"), "503": response("Database is not loaded")}}}
+	return map[string]any{"get": map[string]any{
+		"summary": summary,
+		"parameters": []any{
+			map[string]any{"name": "ip", "in": "query", "required": false, "description": "IPv4 or IPv6 address. Leave blank to use CF-Connecting-IP, X-Real-IP, the first valid X-Forwarded-For address, or the connection address, in that order.", "schema": map[string]any{"type": "string"}},
+			map[string]any{"name": "lang", "in": "query", "required": false, "description": "Display language. Uses Accept-Language when omitted, then defaults to en.", "schema": map[string]any{"type": "string", "example": "zh-CN"}},
+		},
+		"responses": map[string]any{"200": response("Lookup result"), "400": response("Invalid or unavailable IP address"), "404": response("Database is not configured"), "503": response("Database is not loaded")},
+	}}
 }
 
 func requestLanguage(r *http.Request) string {
@@ -225,12 +232,36 @@ func addCityFields(result map[string]any, city *geoip.City) {
 
 func parseIP(w http.ResponseWriter, r *http.Request) (net.IP, bool) {
 	raw := strings.TrimSpace(r.URL.Query().Get("ip"))
-	ip := net.ParseIP(raw)
-	if raw == "" || ip == nil {
+	if raw != "" {
+		if ip := net.ParseIP(raw); ip != nil {
+			return ip, true
+		}
 		writeError(w, http.StatusBadRequest, "ip must be a valid IPv4 or IPv6 address")
 		return nil, false
 	}
-	return ip, true
+
+	// Proxy headers are lookup hints, not proof of client identity.
+	for _, name := range []string{"CF-Connecting-IP", "X-Real-IP"} {
+		if ip := net.ParseIP(strings.TrimSpace(r.Header.Get(name))); ip != nil {
+			return ip, true
+		}
+	}
+	for _, line := range r.Header.Values("X-Forwarded-For") {
+		for _, addr := range strings.Split(line, ",") {
+			if ip := net.ParseIP(strings.TrimSpace(addr)); ip != nil {
+				return ip, true
+			}
+		}
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		return ip, true
+	}
+	writeError(w, http.StatusBadRequest, "unable to determine client IP")
+	return nil, false
 }
 func writeJSON(w http.ResponseWriter, code int, value any) {
 	w.Header().Set("Content-Type", "application/json")
