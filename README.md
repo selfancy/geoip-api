@@ -16,12 +16,18 @@ Docker Hub:
 
 ```bash
 docker pull selfancy/geoip-api:latest
+docker run -d --name geoip-api \
+  -p 3000:3000 \
+  selfancy/geoip-api:latest
 ```
 
 GitHub Container Registry:
 
 ```bash
 docker pull ghcr.io/selfancy/geoip-api:latest
+docker run -d --name geoip-api \
+  -p 3000:3000 \
+  ghcr.io/selfancy/geoip-api:latest
 ```
 
 The default service address is `http://127.0.0.1:3000`.

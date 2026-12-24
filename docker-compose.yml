@@ -1,18 +1,13 @@
 services:
   geoip-api:
-    build: .
-    env_file:
-      - .env
+    image: selfancy/geoip-api:latest
+    restart: unless-stopped
     ports:
-      - "${PORT:-3000}:3000"
-    volumes:
-      - ./data:/app/data
+      - "3000:3000"
     environment:
-      DATA_DIR: /app/data
-      TZ: ${TZ:-Asia/Shanghai}
+      TZ: Asia/Shanghai
     healthcheck:
       test: ["CMD", "/app/geoip-api", "healthcheck"]
       interval: 30s
       timeout: 5s
       retries: 3
-    restart: unless-stopped
