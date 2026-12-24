@@ -1,0 +1,66 @@
+name: Build full GeoIP image
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '35 19 * * 5' # Saturday 03:35 in Shanghai
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: geoip-full
+  cancel-in-progress: false
+
+jobs:
+  full:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Check both editions
+        run: |
+          go test ./...
+          go test -tags full ./...
+          python3 -m pip install Babel==2.17.0
+          python3 -B -m unittest full.test_build
+          go mod vendor -o tmp/modules/vendor
+          cp go.mod go.sum tmp/modules/
+      - name: Prepare and verify one snapshot for both platforms
+        run: |
+          python3 full/download.py tmp/inputs tmp/context/snapshot/data
+          go run -tags full ./full tmp/context/snapshot/data tmp/inputs
+          python3 full/build.py tmp/inputs tmp/context/snapshot/catalog.db
+          FULL_SNAPSHOT="$PWD/tmp/context/snapshot" go test -tags full -count=1 ./internal/httpapi -run TestFullSnapshot -v
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Publish full only
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.full
+          build-contexts: |
+            snapshot=./tmp/context
+            modules=./tmp/modules
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}:full
+            ${{ secrets.DOCKERHUB_USERNAME }}/${{ vars.DOCKERHUB_REPOSITORY || 'geoip-api' }}:full
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}

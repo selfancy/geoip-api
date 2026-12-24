@@ -1,0 +1,46 @@
+# CI supplies this context with the dependencies already used by its tests.
+FROM scratch AS modules
+COPY go.mod go.sum /
+
+FROM --platform=$BUILDPLATFORM golang:1.23-alpine AS source
+WORKDIR /src
+COPY --from=modules / /src/
+RUN if [ ! -d vendor ]; then go mod download; fi
+COPY ["cmd", "./cmd"]
+COPY ["internal", "./internal"]
+
+FROM source AS binary
+ARG TARGETOS
+ARG TARGETARCH
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -tags full -trimpath -ldflags='-s -w' -o /out/geoip-api ./cmd/geoip-api
+
+FROM source AS exporter
+COPY full/export.go ./full/
+RUN CGO_ENABLED=0 go build -tags full -o /out/export ./full
+
+# Build one snapshot on the host architecture for both Linux targets.
+FROM --platform=$BUILDPLATFORM python:3.12-slim AS snapshot
+WORKDIR /build
+RUN pip install --no-cache-dir Babel==2.17.0
+COPY full/download.py ./
+ARG SNAPSHOT_DATE=manual
+RUN echo "Snapshot: $SNAPSHOT_DATE" && python download.py inputs /snapshot/data
+COPY --from=exporter /out/export /build/export
+COPY full/build.py ./
+RUN ./export /snapshot/data inputs && python build.py inputs /snapshot/catalog.db
+
+FROM --platform=$BUILDPLATFORM alpine:3.21 AS assets
+RUN apk add --no-cache ca-certificates tzdata && test -s /usr/share/zoneinfo/zone.tab
+
+FROM scratch
+WORKDIR /app
+COPY --from=snapshot --chown=65532:65532 /snapshot/data /app/data
+COPY --from=snapshot /snapshot/catalog.db /app/catalog.db
+COPY --from=assets /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=assets /usr/share/zoneinfo /usr/share/zoneinfo
+COPY --from=binary /out/geoip-api /app/geoip-api
+ENV TZ=Asia/Shanghai
+USER 65532:65532
+EXPOSE 3000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=90s CMD ["/app/geoip-api", "healthcheck"]
+ENTRYPOINT ["/app/geoip-api"]

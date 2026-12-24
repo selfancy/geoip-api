@@ -32,6 +32,7 @@ type Country struct {
 }
 
 type City struct {
+	Code       uint    `json:"-"`
 	Name       string  `json:"name,omitempty"`
 	RegionCode string  `json:"region_code,omitempty"`
 	RegionName string  `json:"region_name,omitempty"`
@@ -152,6 +153,7 @@ func (m *Manager) Query(kind Kind, ip net.IP, language string) (any, error) {
 	case KindCity:
 		var record struct {
 			City struct {
+				ID    uint              `maxminddb:"geoname_id"`
 				Names map[string]string `maxminddb:"names"`
 			} `maxminddb:"city"`
 			Subdivisions []struct {
@@ -176,6 +178,7 @@ func (m *Manager) Query(kind Kind, ip net.IP, language string) (any, error) {
 			return nil, err
 		}
 		city := &City{Name: firstName(record.City.Names, language), PostalCode: record.Postal.Code, TimeZone: record.Location.TimeZone, Latitude: record.Location.Latitude, Longitude: record.Location.Longitude}
+		city.Code = record.City.ID
 		if len(record.Subdivisions) > 0 {
 			city.RegionCode = record.Subdivisions[0].ISOCode
 			city.RegionName = firstName(record.Subdivisions[0].Names, language)

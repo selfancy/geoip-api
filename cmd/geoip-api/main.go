@@ -57,6 +57,16 @@ func main() {
 	} else {
 		c = cache.New(1, time.Second)
 	}
+	api := httpapi.New(manager, c, cfg.CacheEnabled, log, startedAt)
+	if err := api.OpenCatalog(); err != nil {
+		log.Error("open catalog failed", "error", err)
+		os.Exit(1)
+	}
+	defer func() {
+		if err := api.CloseCatalog(); err != nil {
+			log.Error("close catalog failed", "error", err)
+		}
+	}()
 	update := updater.New(cfg, manager, log)
 	configuredDatabases := make([]string, 0, 3)
 	if cfg.MaxMindASNURL != "" {
@@ -78,7 +88,7 @@ func main() {
 	if err := update.Start(ctx); err != nil {
 		log.Error("start updater failed", "error", err)
 	}
-	server := &http.Server{Addr: cfg.Host + ":" + strconv.Itoa(cfg.Port), Handler: httpapi.New(manager, c, cfg.CacheEnabled, log, startedAt).Handler(), ReadHeaderTimeout: 10 * time.Second}
+	server := &http.Server{Addr: cfg.Host + ":" + strconv.Itoa(cfg.Port), Handler: api.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		log.Info("http server started", "address", server.Addr)
 		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {

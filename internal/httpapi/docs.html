@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="{{.}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{{if eq . "zh"}}GeoIP 接口文档{{else}}GeoIP API Docs{{end}}</title>
+  <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css">
+  <style>
+    body{margin:0}nav{background:#182536;color:white;font:15px system-ui;padding:14px 5%;display:flex;gap:18px;align-items:center;flex-wrap:wrap}nav strong{margin-right:auto}nav a{color:#c8e7ff;text-decoration:none}nav a[aria-current],nav a:hover{color:white;text-decoration:underline;text-underline-offset:5px}
+  </style>
+</head>
+<body>
+  <nav><strong>GeoIP API</strong><a id="spec" href="./openapi.json?lang={{.}}">OpenAPI JSON</a>
+    <a href="?lang=zh" lang="zh" {{if eq . "zh"}}aria-current="page"{{end}}>中文</a>
+    <a href="?lang=en" lang="en" {{if eq . "en"}}aria-current="page"{{end}}>English</a>
+  </nav>
+  <div id="swagger-ui"></div>
+  <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
+  <script>
+    // Swagger UI has no locale option. Translate UI labels only, never examples or responses.
+    if (document.documentElement.lang === 'zh') {
+      const labels = new Map(Object.entries({
+        'Parameters':'参数','No parameters':'无参数','Name':'名称','Description':'说明','Responses':'响应','Response':'响应','Code':'状态码','Links':'链接','No links':'无链接',
+        'Try it out':'试一下','Cancel':'取消','Execute':'执行','Clear':'清空','Reset':'重置','Request body':'请求体','Example Value':'示例值','Schema':'结构','Schemas':'数据结构','Media type':'媒体类型','Server response':'服务器响应','Response body':'响应体','Response headers':'响应头','Request URL':'请求地址','Download':'下载','Details':'详情','Available values':'可选值','Default value':'默认值','required':'必填','Edit Value':'编辑值','Example':'示例','Servers':'服务器'
+      }));
+      const translate = node => {
+        if (node.nodeType === 3) {
+          const key = node.data.trim();
+          if (labels.has(key) && !node.parentElement?.closest('pre,code,textarea,select,.highlight-code,.parameter__name,.opblock-summary-path')) node.data = node.data.replace(key, labels.get(key));
+        } else for (const child of node.childNodes) translate(child);
+      };
+      new MutationObserver(records => {
+        for (const r of records) {
+          if (r.type === 'characterData') translate(r.target);
+          else for (const n of r.addedNodes) translate(n);
+        }
+      }).observe(document.getElementById('swagger-ui'), {childList:true,subtree:true,characterData:true});
+    }
+    SwaggerUIBundle({url:document.getElementById('spec').href,dom_id:'#swagger-ui',validatorUrl:null,deepLinking:true});
+  </script>
+</body>
+</html>

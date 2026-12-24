@@ -14,6 +14,7 @@ import (
 )
 
 type Server struct {
+	edition
 	manager      *geoip.Manager
 	cache        *cache.Cache
 	cacheEnabled bool
@@ -33,7 +34,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/city", s.single(geoip.KindCity))
 	mux.HandleFunc("/asn", s.single(geoip.KindASN))
 	mux.HandleFunc("/openapi.json", s.openapi)
+	mux.HandleFunc("/openai.json", s.openapi)
 	mux.HandleFunc("/doc.html", s.docs)
+	s.registerExtra(mux)
 	return logging(mux, s.log)
 }
 
@@ -58,7 +61,10 @@ func (s *Server) all(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	language := requestLanguage(r)
+	writeJSON(w, http.StatusOK, s.lookupAll(ip, requestLanguage(r)))
+}
+
+func (s *Server) lookupAll(ip net.IP, language string) map[string]any {
 	result := map[string]any{"ip": ip.String()}
 	if value, err := s.query(geoip.KindCountry, ip, language); err == nil {
 		country := value.(*geoip.Country)
@@ -78,7 +84,7 @@ func (s *Server) all(w http.ResponseWriter, r *http.Request) {
 			result["asn"], result["asn_org"], result["isp"] = asn.Number, asn.Org, asn.Org
 		}
 	}
-	writeJSON(w, http.StatusOK, result)
+	return result
 }
 
 func (s *Server) single(kind geoip.Kind) http.HandlerFunc {
@@ -147,20 +153,20 @@ func (s *Server) query(kind geoip.Kind, ip net.IP, language string) (any, error)
 	return value, nil
 }
 
-func (s *Server) docs(w http.ResponseWriter, _ *http.Request) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if _, err := w.Write([]byte(`<!doctype html><html><head><meta charset="utf-8"><title>GeoIP API Docs</title><link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css"></head><body><div id="swagger-ui"></div><script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script><script>window.onload=()=>SwaggerUIBundle({url:'/openapi.json',dom_id:'#swagger-ui'});</script></body></html>`)); err != nil {
-		s.log.Debug("write swagger page failed", "error", err)
+func (s *Server) openapi(w http.ResponseWriter, r *http.Request) {
+	lang := docLanguage(w, r)
+	paths := map[string]any{
+		"/healthz": map[string]any{"get": map[string]any{"summary": "Service status", "responses": map[string]any{"200": response("Service status")}}},
+		"/geoip":   queryPath("Combined lookup"), "/country": queryPath("Country lookup"), "/city": queryPath("City lookup"), "/asn": queryPath("ASN lookup"),
 	}
-}
-
-func (s *Server) openapi(w http.ResponseWriter, _ *http.Request) {
+	addExtraDocs(paths)
+	localizePaths(paths, lang)
+	title := "GeoIP API"
+	if lang == "zh" {
+		title = "GeoIP 接口文档"
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"openapi": "3.0.3", "info": map[string]any{"title": "GeoIP API", "version": "1.0.0"},
-		"paths": map[string]any{
-			"/healthz": map[string]any{"get": map[string]any{"summary": "Service status", "responses": map[string]any{"200": response("Service status")}}},
-			"/geoip":   queryPath("Combined lookup"), "/country": queryPath("Country lookup"), "/city": queryPath("City lookup"), "/asn": queryPath("ASN lookup"),
-		},
+		"openapi": "3.0.3", "info": map[string]any{"title": title, "version": "1.0.0"}, "paths": paths,
 	})
 }
 
@@ -169,35 +175,10 @@ func queryPath(summary string) map[string]any {
 		"summary": summary,
 		"parameters": []any{
 			map[string]any{"name": "ip", "in": "query", "required": false, "description": "IPv4 or IPv6 address. Leave blank to use CF-Connecting-IP, X-Real-IP, the first valid X-Forwarded-For address, or the connection address, in that order.", "schema": map[string]any{"type": "string"}},
-			map[string]any{"name": "lang", "in": "query", "required": false, "description": "Display language. Uses Accept-Language when omitted, then defaults to en.", "schema": map[string]any{"type": "string", "example": "zh-CN"}},
+			map[string]any{"name": "lang", "in": "query", "required": false, "description": "Display language. Uses Accept-Language when omitted, then defaults to en.", "schema": map[string]any{"type": "string"}},
 		},
 		"responses": map[string]any{"200": response("Lookup result"), "400": response("Invalid or unavailable IP address"), "404": response("Database is not configured"), "503": response("Database is not loaded")},
 	}}
-}
-
-func requestLanguage(r *http.Request) string {
-	if value := strings.TrimSpace(r.URL.Query().Get("lang")); value != "" {
-		return normalizeLanguage(value)
-	}
-	if value := strings.TrimSpace(r.Header.Get("Accept-Language")); value != "" {
-		return normalizeLanguage(strings.Split(value, ",")[0])
-	}
-	return "en"
-}
-
-// normalizeLanguage converts common language forms such as zh, zh_CN, and zh-cn.
-func normalizeLanguage(value string) string {
-	value = strings.TrimSpace(strings.Split(value, ";")[0])
-	value = strings.ReplaceAll(value, "_", "-")
-	parts := strings.Split(value, "-")
-	if len(parts) == 0 || parts[0] == "" {
-		return "en"
-	}
-	parts[0] = strings.ToLower(parts[0])
-	if len(parts) > 1 {
-		parts[1] = strings.ToUpper(parts[1])
-	}
-	return strings.Join(parts, "-")
 }
 
 func response(description string) map[string]any { return map[string]any{"description": description} }
@@ -207,6 +188,7 @@ func formatTime(value time.Time) string {
 }
 
 func addCityFields(result map[string]any, city *geoip.City) {
+	addCityCode(result, city)
 	if city.RegionCode != "" {
 		result["region_code"] = city.RegionCode
 	}

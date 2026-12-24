@@ -2,9 +2,10 @@ FROM --platform=$BUILDPLATFORM golang:1.23-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
-COPY cmd ./cmd
-COPY internal ./internal
-ARG TARGETOS TARGETARCH
+COPY ["cmd", "./cmd"]
+COPY ["internal", "./internal"]
+ARG TARGETOS
+ARG TARGETARCH
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w' -o /out/geoip-api ./cmd/geoip-api
 
 # Both target architectures use the same database files.

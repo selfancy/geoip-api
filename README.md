@@ -1,5 +1,7 @@
 # GeoIP API
 
+**English** | [简体中文](README.zh-CN.md)
+
 A lightweight Go HTTP API for MaxMind GeoLite2 ASN, City, and Country databases.
 
 ## Database source
@@ -11,6 +13,8 @@ The default database files are downloaded from:
 The database files are distributed by that repository. Check its license and update policy before using them.
 
 ## Images
+
+Use `latest` for IP lookups. The optional [full edition](full/README.md) adds a searchable offline catalog, nearby cities, batch lookups and time zone conversion.
 
 Docker Hub:
 
@@ -36,11 +40,14 @@ The default service address is `http://127.0.0.1:3000`.
 curl 'http://127.0.0.1:3000/geoip?ip=8.8.8.8'
 ```
 
-Swagger UI:
+## Interactive documentation
 
-```text
-http://127.0.0.1:3000/doc.html
-```
+| Format | English | Chinese |
+| --- | --- | --- |
+| Swagger UI | [English](http://127.0.0.1:3000/doc.html?lang=en) | [中文](http://127.0.0.1:3000/doc.html?lang=zh) |
+| OpenAPI JSON | [English](http://127.0.0.1:3000/openapi.json?lang=en) | [中文](http://127.0.0.1:3000/openapi.json?lang=zh) |
+
+Swagger UI and OpenAPI follow the browser's `Accept-Language` preference for Chinese or English, defaulting to English. Use the language switch or `?lang=zh` / `?lang=en` to override it. This does not change lookup results. `/openai.json` is an alias for `/openapi.json`.
 
 ## Configuration
 
@@ -82,7 +89,7 @@ curl http://127.0.0.1:3000/healthz
 
 ### `GET /geoip?ip=<IP>`
 
-Returns all available fields from the loaded databases. Fields without data are omitted.
+Returns available fields from the loaded databases. `isp` uses the ASN organization name. Omit `ip` on any IP lookup to use `CF-Connecting-IP`, `X-Real-IP`, the first valid `X-Forwarded-For` address, or the connection address, in that order. Configure your proxy to overwrite untrusted headers.
 
 ```json
 {
@@ -115,7 +122,28 @@ curl 'http://127.0.0.1:3000/geoip?ip=8.8.8.8&lang=zh'
 curl -H 'Accept-Language: zh' 'http://127.0.0.1:3000/geoip?ip=8.8.8.8'
 ```
 
-Supported examples include `en`, `zh`, `zh-CN`, `ja`, and `ko`.
+Examples include `en`, `zh`, `zh-CN`, `ja`, `fr`, `de`, `es`, `pt-BR` and `ru`. Available translations vary by record.
+
+### Full edition
+
+Use the `full` tag in either registry. The `geoip-full` service in both Compose files uses host port `3001` by default (`FULL_PORT`).
+
+| Endpoints | Purpose |
+| --- | --- |
+| `/country/query`, `/region/query`, `/city/query`, `/location/search` | Filter places by code or keyword |
+| `/city/nearby`, `/location/reverse`, `/location/distance` | Find nearby cities or calculate distances in kilometers |
+| `/ip`, `/ip/info`, `/ip/network`, `/region`, `POST /geoip/batch` | IP details, network prefix, region and up to 100 IPs per batch |
+| `/timezone`, `/timezone/query`, `/timezone/convert` | Local time, time zones and conversions |
+| `/postal/query`, `/asn/query`, `/continent/query`, `/phone/query`, `/currency/query`, `/language/query` | Reference data |
+
+Lists return `total`, `page`, `page_size` and `items`. Defaults: page 1, 100 items, maximum 500. For city and location searches, `level=city` returns major cities, `town` includes towns and `all` includes every recorded locality. Reverse lookups find the nearest city, not administrative boundaries.
+
+```bash
+curl 'http://127.0.0.1:3001/city/query?country_code=CN&keyword=Shanghai&lang=en'
+curl 'http://127.0.0.1:3001/location/search?keyword=Changsha&level=all'
+```
+
+The offline catalog is refreshed with the Full image. It uses [GeoNames](https://www.geonames.org/) data under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See the [Full API reference](full/README.md).
 
 ## Database updates
 

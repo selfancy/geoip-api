@@ -19,6 +19,21 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+  geoip-full:
+    image: geoip-api:full-local
+    build:
+      context: .
+      dockerfile: Dockerfile.full
+    ports:
+      - "${FULL_PORT:-3001}:3000"
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      AUTO_UPDATE: ${AUTO_UPDATE:-true}
+      UPDATE_INTERVAL: ${UPDATE_INTERVAL:-0 3 * * 6}
+    volumes:
+      - full-mmdb:/app/data
+    restart: unless-stopped
 
 volumes:
   go-cache:
+  full-mmdb:
