@@ -48,7 +48,11 @@ jobs:
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - name: Publish full only
+      - name: Set image timestamp
+        id: image
+        shell: bash
+        run: echo "timestamp=$(TZ=Asia/Shanghai date +%Y%m%d-%H%M%S)" >> "$GITHUB_OUTPUT"
+      - name: Publish full images
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -60,7 +64,9 @@ jobs:
           push: true
           tags: |
             ghcr.io/${{ github.repository }}:full
+            ghcr.io/${{ github.repository }}:full-${{ steps.image.outputs.timestamp }}
             ${{ secrets.DOCKERHUB_USERNAME }}/${{ vars.DOCKERHUB_REPOSITORY || 'geoip-api' }}:full
+            ${{ secrets.DOCKERHUB_USERNAME }}/${{ vars.DOCKERHUB_REPOSITORY || 'geoip-api' }}:full-${{ steps.image.outputs.timestamp }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
