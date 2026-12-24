@@ -1,0 +1,9 @@
+.git
+.env
+data/*
+!data/.gitkeep
+tmp
+*.log
+Dockerfile*
+docker-compose*.yml
+README.md

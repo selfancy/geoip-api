@@ -1,0 +1,24 @@
+services:
+  geoip-api:
+    image: golang:1.23-alpine
+    working_dir: /src
+    env_file:
+      - .env
+    ports:
+      - "${PORT:-3000}:3000"
+    volumes:
+      - .:/src
+      - ./data:/app/data
+      - go-cache:/go
+    environment:
+      DATA_DIR: /app/data
+      TZ: ${TZ:-Asia/Shanghai}
+    command: go run ./cmd/geoip-api
+    healthcheck:
+      test: ["CMD", "go", "run", "./cmd/geoip-api", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  go-cache:
