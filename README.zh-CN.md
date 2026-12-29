@@ -24,11 +24,21 @@ docker pull ghcr.io/selfancy/geoip-api:latest
 [Swagger UI](http://localhost:3000/doc.html?lang=zh) · [OpenAPI JSON](http://localhost:3000/openapi.json?lang=zh) · [Full 接口文档](full/README.md)
 
 ```sh
-curl 'http://localhost:3000/country?ip=8.8.8.8&lang=zh'
+curl 'http://localhost:3000/geoip?ip=8.8.8.8&lang=zh'
 ```
 
 ```json
-{"ip":"8.8.8.8","country_code":"US","country_name":"美国"}
+{
+  "ip": "8.8.8.8",
+  "country_code": "US",
+  "country_name": "美国",
+  "latitude": 37.751,
+  "longitude": -97.822,
+  "time_zone": "America/Chicago",
+  "asn": 15169,
+  "asn_org": "Google LLC",
+  "isp": "Google LLC"
+}
 ```
 
 | GET 接口 | 返回内容 |
